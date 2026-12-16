@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Agente Tennis WTA · risultati del singolare femminile -> Notion       versione 0.1 (16/12/2026, scheda 83)
+Agente Tennis WTA · risultati del singolare femminile -> Notion       versione 0.2 (16/12/2026, scheda 83)
 
 CHE COSA FA
   1. Scarica da TennisMyLife (stats.tennismylife.org) i CSV con i tabelloni principali e la Billie Jean King Cup.
   2. Legge da Wikipedia (con lettore_wikipedia.py) ciò che TennisMyLife non ha: le qualificazioni di tutti i
      tornei e la United Cup, quando manca.
   3. Tiene solo: Grande Slam, WTA 1000, WTA 500, WTA 250, WTA Finals, United Cup (incontri femminili),
-     BJK Cup Finals e BJK Cup Play-offs.
+     BJK Cup Finals, BJK Cup Play-offs e BJK Cup Qualifiers.
   4. Controlla i dati (tabelloni coerenti, tornei mancanti rispetto al calendario).
   5. Scrive in Notion UNA RIGA PER INCONTRO, con la vincitrice sempre come Player 1.
      Scrive solo righe nuove: non modifica e non cancella mai niente.
 
 PERCHÉ NON LEGGE wtatennis.com E billiejeankingcup.com
   Le condizioni d'uso dei due siti vietano l'accesso con programmi automatici.
+
+NOVITÀ 0.2 (decisioni di Gualtiero del 16/12/2026): inclusi i BJK Cup Qualifiers; il NOC «POC» (Carol Lee),
+che non è un codice olimpico, diventa «USA».
 
 COME SI USA (variabili d'ambiente, di norma compilate dal workflow)
   DRY_RUN=true (predefinito)  solo prova: salva rapporto e CSV, NON scrive. Funziona anche senza Notion.
@@ -79,8 +82,8 @@ LIVELLI = {"G": "Grande Slam", "F": "WTA Finals", "1000": "WTA 1000", "500": "WT
 CON_QUALIFICAZIONI = ("GS", "1000", "500", "250")
 ID_UNITED_CUP = "2084"
 
-# I BJK Cup Qualifiers (aprile) NON erano nella richiesta: per averli basta scrivere True (caso D3 della scheda 83)
-INCLUDI_BJK_QUALIFIERS = False
+# I BJK Cup Qualifiers di aprile: inclusi (decisione D3 della scheda 83). Con False si escludono.
+INCLUDI_BJK_QUALIFIERS = True
 # testo nel nome del torneo di TennisMyLife -> codice nel calendario
 BJK = {"finals": "BJKF", "play-offs": "BJKP", "qualifying": "BJKQ"}
 
@@ -97,7 +100,8 @@ SUPERFICI = {"Hard": "Cemento", "Clay": "Terra battuta", "Grass": "Erba", "Carpe
 ESITI = {"RET": "Ritiro", "W/O": "Walkover", "DEF": "Squalifica", "ABN": "Interrotto", "ABD": "Interrotto"}
 
 # la stessa nazione a volte arriva con un codice diverso da quello olimpico
-NOC_CORRETTI = {"PRT": "POR", "PRY": "PAR", "SVN": "SLO", "PRI": "PUR", "BRB": "BAR", "SIN": "SGP"}
+NOC_CORRETTI = {"PRT": "POR", "PRY": "PAR", "SVN": "SLO", "PRI": "PUR", "BRB": "BAR", "SIN": "SGP",
+                "POC": "USA"}           # Carol Young Suh LEE (decisione D7 della scheda 83)
 # la stessa giocatrice con due codici in TennisMyLife (stesso nome, nazione ed età): da sostituire -> da tenere
 ID_CORRETTI = {"269267": "259733",      # Kaitlin QUEVEDO
                "267020": "266640",      # Teodora KOSTOVIC
@@ -180,7 +184,7 @@ def scarica(nome_file):
     for tentativo in range(4):
         try:
             r = requests.get(url, timeout=60, headers={
-                "User-Agent": "agente-tennis-LA28/0.1 (progetto personale non commerciale; github.com/vier80)"})
+                "User-Agent": "agente-tennis-LA28/0.2 (progetto personale non commerciale; github.com/vier80)"})
             if r.status_code == 404:
                 return None
             if r.ok:
@@ -865,7 +869,7 @@ def scrivi_su_notion(incontri):
 
 
 def main():
-    log(f"AGENTE TENNIS WTA 0.1 · {OGGI} · " + ("SOLO PROVA (non scrivo)" if DRY_RUN else "LANCIO VERO"))
+    log(f"AGENTE TENNIS WTA 0.2 · {OGGI} · " + ("SOLO PROVA (non scrivo)" if DRY_RUN else "LANCIO VERO"))
     log(f"Stagioni: {', '.join(map(str, STAGIONI))}\n")
     errori = 0
     try:
