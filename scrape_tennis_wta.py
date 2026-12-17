@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Agente Tennis WTA · risultati del singolare femminile -> Notion       versione 0.2 (16/12/2026, scheda 83)
+Agente Tennis WTA · risultati del singolare femminile -> Notion       versione 0.3 (17/12/2026, scheda 83)
 
 CHE COSA FA
   1. Scarica da TennisMyLife (stats.tennismylife.org) i CSV con i tabelloni principali e la Billie Jean King Cup.
@@ -15,6 +15,10 @@ CHE COSA FA
 
 PERCHÉ NON LEGGE wtatennis.com E billiejeankingcup.com
   Le condizioni d'uso dei due siti vietano l'accesso con programmi automatici.
+
+NOVITÀ 0.3: Notion risponde a caso da una di due copie del database, e a ognuna può mancare qualche riga.
+L'agente legge 4 volte e unisce le letture; un incontro «nuovo» di un torneo già scritto è segnalato come
+sospetto e NON viene scritto, così non nascono doppioni.
 
 NOVITÀ 0.2 (decisioni di Gualtiero del 16/12/2026): inclusi i BJK Cup Qualifiers; il NOC «POC» (Carol Lee),
 che non è un codice olimpico, diventa «USA».
@@ -57,6 +61,8 @@ SITO = "https://stats.tennismylife.org/data/"
 PRIMA_STAGIONE = 2025
 PAUSA = 1.0                 # secondi tra un file e l'altro
 PAUSA_NOTION = 0.35         # secondi tra una scrittura e l'altra (limite di Notion: circa 3 al secondo)
+LETTURE = 4                 # quante volte si legge il database prima di scrivere (vedi NOVITÀ)
+PAUSA_LETTURE = 15          # secondi tra una lettura e l'altra
 TEMPO_MAX_MINUTI = 330      # oltre questo tempo ci si ferma; il lancio successivo riprende da dove era
 LIMITE_NOTION = 10000       # una ricerca dell'API Notion dà al massimo 10.000 righe (regola 11 del README)
 
@@ -184,7 +190,7 @@ def scarica(nome_file):
     for tentativo in range(4):
         try:
             r = requests.get(url, timeout=60, headers={
-                "User-Agent": "agente-tennis-LA28/0.2 (progetto personale non commerciale; github.com/vier80)"})
+                "User-Agent": "agente-tennis-LA28/0.3 (progetto personale non commerciale; github.com/vier80)"})
             if r.status_code == 404:
                 return None
             if r.ok:
@@ -707,7 +713,9 @@ def chiavi_in_notion(livelli):
     filtri = [{"property": "Livello", "select": {"equals": l}} for l in livelli]
     filtri.append({"property": "Livello", "select": {"is_empty": True}})
     ids, gia_viste = set(), set()
-    for f in filtri:
+    for giro, f in [(g, f) for g in range(LETTURE) for f in filtri]:
+        if giro and f is filtri[0]:
+            time.sleep(PAUSA_LETTURE)
         for p in cerca(f):
             riga = {c: testo_di(p, c) for c in ("ID univoco", "Player 1", "Player 2")}
             ids.add(riga["ID univoco"])
@@ -719,6 +727,13 @@ def chiavi_in_notion(livelli):
 def esiste(uid):
     """Domanda diretta a Notion su un solo incontro."""
     return bool(cerca({"property": "ID univoco", "rich_text": {"equals": uid}}))
+
+
+def gruppo(uid):
+    """Il «blocco» di incontri che l'agente scrive tutto insieme: il tabellone di un torneo concluso (o tutta la
+    gara a squadre) oppure le sue qualificazioni, che nella fonte possono arrivare in un altro momento."""
+    torneo, turno = uid.split("|")[1:3]
+    return torneo, "qualificazioni" if re.fullmatch(r"Q\d", turno) else "tabellone"
 
 
 def scrivi(i):
@@ -839,7 +854,14 @@ def scrivi_su_notion(incontri):
     livelli = controlla_colonne()
     ids, gia_viste = chiavi_in_notion(livelli)
     nuovi = [i for i in incontri if i["ID univoco"] not in ids and not impronte(i) & gia_viste]
-    log(f"\nRighe già presenti in Notion: {len(ids)} · incontri nuovi: {len(nuovi)}")
+    # Un incontro «nuovo» di un blocco già scritto è sospetto: quasi sempre la riga c'è, ma Notion la nasconde.
+    # Non si scrive, per non creare doppioni. Se manca davvero, si rilancia con il campo solo_gara compilato.
+    blocchi = {gruppo(u) for u in ids if u.count("|") >= 4}
+    sospetti = [] if SOLO_GARA else [i for i in nuovi if gruppo(i["ID univoco"]) in blocchi]
+    nuovi = [i for i in nuovi if i not in sospetti]
+    log(f"\nRighe già presenti in Notion: {len(ids)} · incontri nuovi: {len(nuovi)} · sospetti, non scritti: {len(sospetti)}")
+    for i in sospetti:
+        avviso(f"Sospetto, non scritto (il resto del blocco è già in Notion): {i['Torneo']}, {i['Turno']}, {i['Incontro']}")
     if DRY_RUN:
         return 0
     # Con il database vuoto il doppio controllo riga per riga non serve (e raddoppierebbe i tempi)
@@ -869,7 +891,7 @@ def scrivi_su_notion(incontri):
 
 
 def main():
-    log(f"AGENTE TENNIS WTA 0.2 · {OGGI} · " + ("SOLO PROVA (non scrivo)" if DRY_RUN else "LANCIO VERO"))
+    log(f"AGENTE TENNIS WTA 0.3 · {OGGI} · " + ("SOLO PROVA (non scrivo)" if DRY_RUN else "LANCIO VERO"))
     log(f"Stagioni: {', '.join(map(str, STAGIONI))}\n")
     errori = 0
     try:
